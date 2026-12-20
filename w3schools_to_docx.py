@@ -121,6 +121,10 @@ def add_inline_runs(paragraph, node):
         elif isinstance(child, Tag):
             if child.name == "img":
                 continue
+            if is_ad(child) or (child.name == "a" and (
+                    "tryit" in (child.get("href") or "").lower()
+                    or is_junk(child.get_text()))):
+                continue
             if child.name == "br":
                 paragraph.add_run().add_break()
                 continue
@@ -141,10 +145,14 @@ def add_inline_runs(paragraph, node):
 
 def add_image(doc, src, base_url, alt=""):
     full = urljoin(base_url, src)
+    if any(w in full.lower() for w in IMG_JUNK_WORDS):
+        return
     result = fetch_image(full)
     if not result:
         return
     buf, (w_px, h_px) = result
+    if w_px < MIN_IMG_PX or h_px < MIN_IMG_PX:
+        return
     width_in = min(MAX_IMG_WIDTH_IN, max(w_px, 1) / 96.0)
     doc.add_picture(buf, width=Inches(width_in))
     doc.paragraphs[-1].alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -177,22 +185,83 @@ def add_table(doc, table_tag):
 # --------------------------------------------------------------------------
 # Content walker
 # --------------------------------------------------------------------------
+AD_RE = re.compile(
+    r"(^|[-_ ])(ad|ads|adv|advert|advertisement|adsense|sponsor|sponsored|"
+    r"promo|banner|leaderboard|snigel|adngin)([-_ ]|$)", re.I)
+AD_PREFIXES = ("div-gpt", "google_ads", "adngin", "snigel", "aswift")
+
+# short lines containing any of these are page chrome, not lesson text
+JUNK_PATTERNS = (
+    "try it yourself", "get your own", "run example", "report error",
+    "get certified", "color picker", "colour picker", "w3schools spaces",
+    "test yourself with exercises", "start the exercise", "check answer",
+)
+# when one of these headings appears, everything after it is page chrome
+STOP_HEADINGS = {"related pages", "report error", "get certified",
+                 "track your progress"}
+# image URLs containing these are logos, icons, ads, or tracking pixels
+IMG_JUNK_WORDS = (
+    "pixel", "tracking", "doubleclick", "googlesyndication", "adsystem",
+    "/ads/", "snigel", "analytics", "logo", "icon", "sprite", "spacer",
+    "spaces", "certificate", "certified", "bootcamp", "banner", "badge",
+    "avatar", "blank.gif", "1x1",
+)
+MIN_IMG_PX = 40  # smaller images are icons/pixels
+
+
+def is_ad(tag):
+    if not hasattr(tag, "get"):
+        return False
+    values = [tag.get("id") or ""] + list(tag.get("class") or [])
+    for v in values:
+        v = v.lower()
+        if v and (AD_RE.search(v) or v.startswith(AD_PREFIXES)):
+            return True
+    return False
+
+
+def is_junk(text):
+    t = text.lower().strip()
+    if not t or len(t) > 150:
+        return False
+    return any(pat in t for pat in JUNK_PATTERNS)
+
+
+def img_allowed(img):
+    """False if the image sits inside an ad container."""
+    node = img
+    while node is not None and getattr(node, "name", None) not in (None, "[document]"):
+        if is_ad(node):
+            return False
+        node = node.parent
+    return True
+
+
 def should_skip(tag):
     if tag.get("id") in SKIP_IDS:
         return True
     classes = set(tag.get("class") or [])
     if classes & SKIP_CLASSES:
         return True
+    if is_ad(tag):
+        return True
     if tag.name in ("script", "style", "nav", "footer", "iframe", "noscript",
-                    "form", "button", "ins"):
+                    "form", "button", "ins", "aside"):
         return True
-    if tag.name == "a" and "try it yourself" in tag.get_text().lower():
-        return True
+    if tag.name == "a":
+        if "tryit" in (tag.get("href") or "").lower():
+            return True
+        if is_junk(tag.get_text()):
+            return True
     return False
 
 
-def walk(doc, node, base_url, with_images):
+def walk(doc, node, base_url, with_images, state=None):
+    if state is None:
+        state = {"stop": False}
     for child in node.children:
+        if state["stop"]:
+            return
         if not isinstance(child, Tag) or should_skip(child):
             continue
         name = child.name
@@ -200,18 +269,23 @@ def walk(doc, node, base_url, with_images):
 
         if name in ("h1", "h2", "h3", "h4", "h5", "h6"):
             text = clean(child.get_text())
-            if text:
+            if text.lower() in STOP_HEADINGS:
+                state["stop"] = True      # "Related Pages" etc: end of lesson
+                return
+            if text and not is_junk(text):
                 level = min(int(name[1]), 4)
                 doc.add_heading(text, level=level)
 
         elif name == "p":
             text = clean(child.get_text())
+            if is_junk(text):
+                continue
             if text:
                 para = doc.add_paragraph()
                 add_inline_runs(para, child)
             if with_images:
                 for img in child.find_all("img"):
-                    if img.get("src"):
+                    if img.get("src") and img_allowed(img):
                         add_image(doc, img["src"], base_url, img.get("alt", ""))
 
         elif name == "pre" or "w3-code" in classes:
@@ -220,6 +294,8 @@ def walk(doc, node, base_url, with_images):
         elif name in ("ul", "ol"):
             style = "List Bullet" if name == "ul" else "List Number"
             for li in child.find_all("li", recursive=False):
+                if is_junk(clean(li.get_text())):
+                    continue
                 para = doc.add_paragraph(style=style)
                 add_inline_runs(para, li)
 
@@ -227,21 +303,20 @@ def walk(doc, node, base_url, with_images):
             add_table(doc, child)
 
         elif name == "img":
-            if with_images and child.get("src"):
+            if with_images and child.get("src") and img_allowed(child):
                 add_image(doc, child["src"], base_url, child.get("alt", ""))
 
         elif name == "a" and child.find("img"):
-            walk(doc, child, base_url, with_images)
+            walk(doc, child, base_url, with_images, state)
 
         elif name in ("div", "section", "article", "span", "main", "figure"):
-            walk(doc, child, base_url, with_images)
+            walk(doc, child, base_url, with_images, state)
 
 
 def find_content_root(soup):
     return (
         soup.find(id="main")
         or soup.find("main")
-        or soup.find(id="mainLeaderboard")
         or soup.body
     )
 
