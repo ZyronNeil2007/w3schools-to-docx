@@ -173,4 +173,6 @@ This project is not affiliated with or endorsed by W3Schools.
 
 ## License
 
-Add your preferred license here (for example MIT) for the **script itself**. The scraped W3Schools content remains the property of its owner.
+This project's code is released under the [MIT License](LICENSE).
+
+The license covers the **script only**. The scraped W3Schools content remains the property of its owner and is not covered by this license.
