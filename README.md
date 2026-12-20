@@ -25,7 +25,7 @@ Lazy? Maybe. But it also made me practice web scraping and document generation i
 - Scrapes lesson **text**, **headings**, **lists**, **tables**, and **images**
 - Keeps inline formatting (bold, italic, inline code)
 - Code examples are placed in shaded **Consolas** code blocks
-- Removes the sidebar, ads, navigation bars, and "Try it Yourself" buttons
+- Removes the sidebar, ads and ad images, navigation bars, logos and icons, "Try it Yourself" buttons and text, and the "Related Pages" section at the end of each lesson
 - **`--all` mode:** reads the tutorial's left menu and scrapes every lesson in order into one document
 - Adds a title page for each new section of the tutorial (for example *DS Math*, *DS Statistics*)
 - Interactive mode: just run the file and it asks for the link
