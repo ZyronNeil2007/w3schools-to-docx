@@ -10,13 +10,13 @@ Useful for making offline study notes, reviewers, and printable lesson materials
 
 ## Why I made this
 
-I'm a student, and honestly, a lazy one. Every time I needed to study a W3Schools lesson, I had to open the website again, click through the pages one by one, and scroll up and down just to find what I was reading. Doing that over and over got tiring.
+I'm a Computer Science student majoring in Data Mining at the College of Computing Studies, Information and Communication Technology (CCSICT), Isabela State University, and honestly, a lazy one. Every time I needed to study a W3Schools lesson, I had to open the website again, click through the pages one by one, and scroll up and down just to find what I was reading. Doing that over and over got tiring.
 
 Then I thought: *why don't I just scrape the whole tutorial once, put it in a document, and print it myself?*
 
 So I built this. Now I run one command, get a single Word file with every lesson in order, and I can print it, study it offline, highlight it, and write notes on it without opening the site again and again.
 
-Lazy? Maybe. But it also made me learn web scraping and document generation in Python, so it ended up being productive laziness.
+Lazy? Maybe. But it also made me practice web scraping and document generation in Python. Collecting and cleaning raw data from the web is the first step of any data mining workflow, so for a Data Mining major it ended up being productive laziness.
 
 ---
 
